@@ -1,0 +1,3 @@
+[submodule "boards"]
+	path = boards
+	url = https://github.com/sivar2311/platformio_boards.git
