@@ -28,7 +28,12 @@ void printConfig() {
 void setup() {
     Serial.begin(115200);
     delay(1000);
-    
+
+    // Seed PRNG and add a small randomized startup delay so multiple devices
+    // don't all hit the broker at the exact same time after flashing.
+    randomSeed(esp_random());
+    delay(random(0, 2000));
+
     printConfig();
     connectWiFi();
     

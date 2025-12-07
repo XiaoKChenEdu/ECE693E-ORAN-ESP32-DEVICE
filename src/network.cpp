@@ -75,18 +75,33 @@ void connectMQTT() {
     return;
   }
 
-  uint8_t attempts = 0;
-  while (!mqtt.connected() && attempts < MQTT_CONNECT_ATTEMPTS) {
-    Serial.print("Connecting to MQTT...");
+  // Small randomized jitter to avoid thundering herd when many devices boot at once
+  delay(random(0, 1200));
 
-    if (mqtt.connect(DEVICE_ID)) {
+  uint8_t attempts = 0;
+  // Build a semi-unique client id: configured DEVICE_ID + last 3 bytes of MAC
+  uint64_t mac = ESP.getEfuseMac();
+  char clientId[40];
+  snprintf(clientId, sizeof(clientId), "%s_%06X", DEVICE_ID, (unsigned int)(mac & 0xFFFFFF));
+
+  while (!mqtt.connected() && attempts < MQTT_CONNECT_ATTEMPTS) {
+    Serial.print("Connecting to MQTT as '");
+    Serial.print(clientId);
+    Serial.print("'...");
+
+    if (mqtt.connect(clientId)) {
       Serial.println(" ✓");
       return;
     }
 
-    Serial.printf(" ✗ (rc=%d)\n", mqtt.state());
+    int8_t rc = mqtt.state();
+    Serial.printf(" ✗ (rc=%d)\n", rc);
     attempts++;
-    delay(2000);
+
+    // Exponential-ish backoff (capped)
+    unsigned long backoff = 2000UL * attempts;
+    if (backoff > 15000UL) backoff = 15000UL;
+    delay(backoff);
   }
 
   if (!mqtt.connected()) {
