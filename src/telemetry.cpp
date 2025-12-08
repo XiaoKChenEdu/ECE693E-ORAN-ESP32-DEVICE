@@ -8,6 +8,16 @@ unsigned long lastPublish = 0;
 unsigned long messageCount = 0;
 unsigned long lastHeartbeat = 0;
 
+// Portable 32-bit random helper: prefer ESP hardware RNG on ESP32, otherwise use Arduino random()
+static uint32_t getRandom32() {
+#ifdef ESP32
+    return esp_random();
+#else
+    uint32_t r = ((uint32_t)random() << 16) ^ (uint32_t)random();
+    return r;
+#endif
+}
+
 // ========================== LATENCY MEASUREMENT ==========================
 long measureLatency() {
   unsigned long start = millis();
@@ -31,7 +41,7 @@ long simulateScenarioTraffic(const ScenarioProfile& profile) {
 
     for (uint16_t i = 0; i < profile.chunkCount; i++) {
         for (uint16_t j = 0; j < chunkSize; j += 4) {
-            uint32_t randVal = esp_random();
+            uint32_t randVal = getRandom32();
             dummyData[j] = randVal & 0xFF;
             dummyData[j + 1] = (randVal >> 8) & 0xFF;
             dummyData[j + 2] = (randVal >> 16) & 0xFF;
@@ -102,13 +112,15 @@ void publishTelemetry(const ScenarioProfile& activeScenario, unsigned long publi
     serializeJson(doc, buffer);
 
     if (mqtt.publish(MQTT_TOPIC, buffer)) {
-        Serial.printf("📊 [%lu][%s] RSSI:%ddBm | Lat:%ldms | Tput:%.1fKbps | Request:%uKbps\n",
-                      messageCount,
-                      activeScenario.label,
-                      rssi,
-                      latency,
-                      throughput / 1000.0,
-                      activeScenario.requestKbps);
+        char _log[200];
+        snprintf(_log, sizeof(_log), "📊 [%lu][%s] RSSI:%ddBm | Lat:%ldms | Tput:%.1fKbps | Request:%uKbps\n",
+                 messageCount,
+                 activeScenario.label,
+                 rssi,
+                 latency,
+                 throughput / 1000.0,
+                 activeScenario.requestKbps);
+        Serial.print(_log);
     } else {
         Serial.println("✗ Publish failed");
     }
@@ -123,12 +135,21 @@ void logHeartbeat() {
     bool wifiUp = WiFi.status() == WL_CONNECTED;
     int rssi = wifiUp ? WiFi.RSSI() : 0;
     bool mqttUp = mqtt.connected();
-    uint32_t freeHeap = ESP.getFreeHeap();
+    unsigned long freeHeap = 0;
+#ifdef ESP32
+    freeHeap = ESP.getFreeHeap();
+#endif
 
-    Serial.printf("ℹ️ Heartbeat [%lus] WiFi:%s", now / 1000, wifiUp ? "OK" : "LOST");
-    if (wifiUp) Serial.printf(" (%ddBm)", rssi);
-    Serial.printf(" | MQTT:%s | Heap:%luB | Msg:%lu\n",
-                  mqttUp ? "OK" : "DOWN",
-                  static_cast<unsigned long>(freeHeap),
-                  messageCount);
+        char _hb[160];
+        snprintf(_hb, sizeof(_hb), "ℹ️ Heartbeat [%lus] WiFi:%s", now / 1000, wifiUp ? "OK" : "LOST");
+        Serial.print(_hb);
+        if (wifiUp) {
+            snprintf(_hb, sizeof(_hb), " (%ddBm)", rssi);
+            Serial.print(_hb);
+        }
+        snprintf(_hb, sizeof(_hb), " | MQTT:%s | Heap:%luB | Msg:%lu\n",
+                                    mqttUp ? "OK" : "DOWN",
+                                    static_cast<unsigned long>(freeHeap),
+                                    messageCount);
+        Serial.print(_hb);
 }

@@ -12,7 +12,7 @@ extern PubSubClient mqtt;
 extern unsigned long lastReconnect;
 
 // ========================== FUNCTION DECLARATIONS ==========================
-const char* wifiStatusToString(wl_status_t status);
+const char* wifiStatusToString(int status);
 bool probeBroker(uint8_t attempts = 3, uint16_t timeoutSeconds = 2);
 void connectWiFi();
 void connectMQTT();

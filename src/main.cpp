@@ -19,8 +19,11 @@ void printConfig() {
     Serial.println("MQTT Broker:    " + String(MQTT_BROKER) + ":" + String(MQTT_PORT));
     Serial.println("Device ID:      " + String(DEVICE_ID));
     Serial.println("Device Type:    " + String(DEVICE_TYPE));
-    Serial.printf("Target Request: %u Kbps\n", activeScenario.requestKbps);
-    Serial.printf("Publish Every:  %lu ms\n", publishIntervalMs);
+    char _buf[128];
+    snprintf(_buf, sizeof(_buf), "Target Request: %u Kbps\n", activeScenario.requestKbps);
+    Serial.print(_buf);
+    snprintf(_buf, sizeof(_buf), "Publish Every:  %lu ms\n", publishIntervalMs);
+    Serial.print(_buf);
     Serial.println(separator);
 }
 
@@ -31,7 +34,7 @@ void setup() {
 
     // Seed PRNG and add a small randomized startup delay so multiple devices
     // don't all hit the broker at the exact same time after flashing.
-    randomSeed(esp_random());
+    randomSeed(micros());
     delay(random(0, 2000));
 
     printConfig();

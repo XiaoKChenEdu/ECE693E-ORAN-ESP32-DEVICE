@@ -5,7 +5,7 @@ WiFiClient espClient;
 PubSubClient mqtt(espClient);
 unsigned long lastReconnect = 0;
 
-const char* wifiStatusToString(wl_status_t status) {
+const char* wifiStatusToString(int status) {
   switch (status) {
     case WL_NO_SHIELD: return "NO_SHIELD";
     case WL_IDLE_STATUS: return "IDLE";
@@ -23,7 +23,9 @@ bool probeBroker(uint8_t attempts, uint16_t timeoutSeconds) {
   for (uint8_t i = 0; i < attempts; i++) {
     WiFiClient probe;
     probe.setTimeout(timeoutSeconds);
-    Serial.printf("Probing MQTT broker %s:%d (%d/%d)...", MQTT_BROKER, MQTT_PORT, i + 1, attempts);
+    char _buf[128];
+    snprintf(_buf, sizeof(_buf), "Probing MQTT broker %s:%d (%d/%d)...", MQTT_BROKER, MQTT_PORT, i + 1, attempts);
+    Serial.print(_buf);
     if (probe.connect(MQTT_BROKER, MQTT_PORT)) {
       Serial.println(" reachable");
       probe.stop();
@@ -38,8 +40,9 @@ bool probeBroker(uint8_t attempts, uint16_t timeoutSeconds) {
 }
 
 void connectWiFi() {
-  Serial.printf("Connecting to WiFi SSID '%s'", WIFI_SSID);
-  WiFi.mode(WIFI_STA);
+  char _buf[160];
+  snprintf(_buf, sizeof(_buf), "Connecting to WiFi SSID '%s'", WIFI_SSID);
+  Serial.println(_buf);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
   unsigned long start = millis();
@@ -48,7 +51,8 @@ void connectWiFi() {
     delay(500);
     attempts++;
     if (attempts % 6 == 0) {
-      Serial.printf("\n  status=%s (attempt %d)", wifiStatusToString(WiFi.status()), attempts);
+      snprintf(_buf, sizeof(_buf), "\n  status=%s (attempt %d)", wifiStatusToString(WiFi.status()), attempts);
+      Serial.print(_buf);
     } else {
       Serial.print(".");
     }
@@ -63,9 +67,10 @@ void connectWiFi() {
     Serial.println(" dBm");
   } else {
     unsigned long elapsed = millis() - start;
-    Serial.printf("\n✗ WiFi Failed after %lu ms (%s). Will retry soon.\n",
+    snprintf(_buf, sizeof(_buf), "\n✗ WiFi Failed after %lu ms (%s). Will retry soon.\n",
                   elapsed,
                   wifiStatusToString(WiFi.status()));
+    Serial.print(_buf);
   }
 }
 
@@ -80,9 +85,27 @@ void connectMQTT() {
 
   uint8_t attempts = 0;
   // Build a semi-unique client id: configured DEVICE_ID + last 3 bytes of MAC
-  uint64_t mac = ESP.getEfuseMac();
   char clientId[40];
+#ifdef ESP32
+  uint64_t mac = ESP.getEfuseMac();
   snprintf(clientId, sizeof(clientId), "%s_%06X", DEVICE_ID, (unsigned int)(mac & 0xFFFFFF));
+#else
+  // Attempt to obtain MAC address from WiFi library; fall back to micros() if unavailable
+  uint8_t macaddr[6] = {0};
+  unsigned int macTail = 0;
+#if defined(WIFI_H) || defined(WIFININA_h)
+  if (WiFi.macAddress(macaddr)) {
+    macTail = ((unsigned int)macaddr[3] << 16) | ((unsigned int)macaddr[4] << 8) | (unsigned int)macaddr[5];
+  } else {
+    macTail = (unsigned int)(micros() & 0xFFFFFF);
+  }
+#else
+  macTail = (unsigned int)(micros() & 0xFFFFFF);
+#endif
+  snprintf(clientId, sizeof(clientId), "%s_%06X", DEVICE_ID, macTail);
+#endif
+
+  char _buf[128];
 
   while (!mqtt.connected() && attempts < MQTT_CONNECT_ATTEMPTS) {
     Serial.print("Connecting to MQTT as '");
@@ -95,7 +118,8 @@ void connectMQTT() {
     }
 
     int8_t rc = mqtt.state();
-    Serial.printf(" ✗ (rc=%d)\n", rc);
+    snprintf(_buf, sizeof(_buf), " ✗ (rc=%d)\n", rc);
+    Serial.print(_buf);
     attempts++;
 
     // Exponential-ish backoff (capped)
@@ -105,8 +129,9 @@ void connectMQTT() {
   }
 
   if (!mqtt.connected()) {
-    Serial.printf("MQTT connection failed after %d attempts. Will retry in %lus.\n",
+    snprintf(_buf, sizeof(_buf), "MQTT connection failed after %d attempts. Will retry in %lus.\n",
                   MQTT_CONNECT_ATTEMPTS,
                   MQTT_RETRY_DELAY / 1000);
+    Serial.print(_buf);
   }
 }
